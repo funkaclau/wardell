@@ -1,0 +1,30 @@
+# Local database
+*.db
+*.db-journal
+
+# Python
+__pycache__/
+*.py[cod]
+
+# Virtual environment
+.venv/
+
+# Pytest
+.pytest_cache/
+
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+
+# IDE
+.vscode/
+.idea/
+
+# OS
+.DS_Store
+
+# Python packaging
+*.egg-info/
+build/
+dist/
