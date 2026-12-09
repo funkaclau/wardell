@@ -38,6 +38,7 @@ def test_chat_returns_model_response(monkeypatch):
     assert answer == "Hello from Ollama!"
 
 
+
 def test_chat_handles_timeout(monkeypatch):
     def fake_post(*args, **kwargs):
         raise requests.exceptions.Timeout()
@@ -70,8 +71,13 @@ def test_chat_handles_connection_error(monkeypatch):
 
 def test_chat_handles_http_error(monkeypatch):
     class FakeResponse:
+        status_code = 400
+
         def raise_for_status(self):
-            raise requests.exceptions.HTTPError("Server error")
+            raise requests.exceptions.HTTPError(
+                "Client error",
+                response=self
+            )
 
     def fake_post(*args, **kwargs):
         return FakeResponse()
@@ -85,7 +91,6 @@ def test_chat_handles_http_error(monkeypatch):
 
     with pytest.raises(ProviderResponseError):
         client.chat([])
-
 
 def test_chat_handles_invalid_response(monkeypatch):
     class FakeResponse:
@@ -188,3 +193,83 @@ def test_chat_logs_invalid_response(monkeypatch, caplog):
         client.chat([])
 
     assert "Ollama returned an invalid response." in caplog.text
+
+@pytest.mark.parametrize("value", [-1, 1.5, True, "2"])
+def test_client_rejects_invalid_max_retries(value):
+    with pytest.raises(ValueError):
+        OllamaClient(max_retries=value)
+
+
+@pytest.mark.parametrize(
+    "value",
+    [-1, float("inf"), float("nan"), True, "1"]
+)
+def test_client_rejects_invalid_retry_delay(value):
+    with pytest.raises(ValueError):
+        OllamaClient(retry_delay=value)
+
+def test_chat_retries_after_timeout(monkeypatch):
+    attempts = []
+    delays = []
+
+    class FakeResponse:
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return {
+                "message": {
+                    "content": "Hello from Wardell!"
+                }
+            }
+
+    def fake_post(*args, **kwargs):
+        attempts.append(1)
+
+        if len(attempts) == 1:
+            raise requests.exceptions.Timeout()
+
+        return FakeResponse()
+
+    monkeypatch.setattr(
+        "wardell.ollama_client.requests.post",
+        fake_post
+    )
+
+    monkeypatch.setattr(
+        "wardell.ollama_client.time.sleep",
+        lambda delay: delays.append(delay)
+    )
+
+    client = OllamaClient(max_retries=2, retry_delay=1.0)
+
+    answer = client.chat([])
+
+    assert answer == "Hello from Wardell!"
+    assert len(attempts) == 2
+    assert delays == [1.0]
+
+def test_chat_uses_configured_timeout(monkeypatch):
+    received = {}
+
+    class FakeResponse:
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return {"message": {"content": "Hello"}}
+
+    def fake_post(*args, **kwargs):
+        received.update(kwargs)
+        return FakeResponse()
+
+    monkeypatch.setattr(
+        "wardell.ollama_client.requests.post",
+        fake_post
+    )
+
+    client = OllamaClient(timeout=45)
+
+    client.chat([])
+
+    assert received["timeout"] == 45
