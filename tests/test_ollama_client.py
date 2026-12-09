@@ -273,3 +273,149 @@ def test_chat_uses_configured_timeout(monkeypatch):
     client.chat([])
 
     assert received["timeout"] == 45
+
+def test_chat_uses_exponential_backoff(monkeypatch):
+    attempts = []
+    delays = []
+
+    def fake_post(*args, **kwargs):
+        attempts.append(1)
+        raise requests.exceptions.Timeout()
+
+    monkeypatch.setattr(
+        "wardell.ollama_client.requests.post",
+        fake_post
+    )
+
+    monkeypatch.setattr(
+        "wardell.ollama_client.time.sleep",
+        lambda delay: delays.append(delay)
+    )
+
+    client = OllamaClient(
+        max_retries=2,
+        retry_delay=1.0
+    )
+
+    with pytest.raises(ProviderTimeoutError):
+        client.chat([])
+
+    assert len(attempts) == 3
+    assert delays == [1.0, 2.0]
+
+def test_chat_retries_after_connection_error(monkeypatch):
+    attempts = []
+    delays = []
+
+    class FakeResponse:
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return {
+                "message": {
+                    "content": "Connection restored!"
+                }
+            }
+
+    def fake_post(*args, **kwargs):
+        attempts.append(1)
+
+        if len(attempts) == 1:
+            raise requests.exceptions.ConnectionError()
+
+        return FakeResponse()
+
+    monkeypatch.setattr(
+        "wardell.ollama_client.requests.post",
+        fake_post
+    )
+
+    monkeypatch.setattr(
+        "wardell.ollama_client.time.sleep",
+        lambda delay: delays.append(delay)
+    )
+
+    client = OllamaClient(max_retries=2)
+
+    answer = client.chat([])
+
+    assert answer == "Connection restored!"
+    assert len(attempts) == 2
+    assert delays == [1.0]  
+
+def test_chat_retries_after_server_error(monkeypatch):
+    attempts = []
+    delays = []
+
+    class FakeResponse:
+        def __init__(self, status_code):
+            self.status_code = status_code
+
+        def raise_for_status(self):
+            if self.status_code >= 400:
+                raise requests.exceptions.HTTPError(
+                    "Server error",
+                    response=self
+                )
+
+        def json(self):
+            return {
+                "message": {
+                    "content": "Server recovered!"
+                }
+            }
+
+    def fake_post(*args, **kwargs):
+        attempts.append(1)
+
+        if len(attempts) == 1:
+            return FakeResponse(500)
+
+        return FakeResponse(200)
+
+    monkeypatch.setattr(
+        "wardell.ollama_client.requests.post",
+        fake_post
+    )
+
+    monkeypatch.setattr(
+        "wardell.ollama_client.time.sleep",
+        lambda delay: delays.append(delay)
+    )
+
+    client = OllamaClient(max_retries=2)
+
+    answer = client.chat([])
+
+    assert answer == "Server recovered!"
+    assert len(attempts) == 2
+    assert delays == [1.0]
+
+def test_chat_does_not_retry_client_error(monkeypatch):
+    attempts = []
+
+    class FakeResponse:
+        status_code = 400
+
+        def raise_for_status(self):
+            raise requests.exceptions.HTTPError(
+                "Bad request",
+                response=self
+            )
+
+    def fake_post(*args, **kwargs):
+        attempts.append(1)
+        return FakeResponse()
+
+    monkeypatch.setattr(
+        "wardell.ollama_client.requests.post",
+        fake_post
+    )
+
+    client = OllamaClient(max_retries=2)
+
+    with pytest.raises(ProviderResponseError):
+        client.chat([])
+
+    assert len(attempts) == 1
