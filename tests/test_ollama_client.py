@@ -152,3 +152,39 @@ def test_chat_rejects_whitespace_response(monkeypatch):
 
     with pytest.raises(ProviderResponseError):
         client.chat([])
+
+def test_chat_logs_timeout(monkeypatch, caplog):
+    def fake_post(*args, **kwargs):
+        raise requests.exceptions.Timeout()
+
+    monkeypatch.setattr(
+        "wardell.ollama_client.requests.post",
+        fake_post
+    )
+
+    client = OllamaClient()
+
+    with pytest.raises(ProviderTimeoutError):
+        client.chat([])
+
+    assert "Ollama request timed out." in caplog.text
+
+def test_chat_logs_invalid_response(monkeypatch, caplog):
+    class FakeResponse:
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return {"message": {"content": ""}}
+
+    monkeypatch.setattr(
+        "wardell.ollama_client.requests.post",
+        lambda *args, **kwargs: FakeResponse()
+    )
+
+    client = OllamaClient()
+
+    with pytest.raises(ProviderResponseError):
+        client.chat([])
+
+    assert "Ollama returned an invalid response." in caplog.text

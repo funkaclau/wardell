@@ -1,3 +1,4 @@
+import logging
 import requests
 
 from wardell.provider_errors import (
@@ -6,6 +7,7 @@ from wardell.provider_errors import (
     ProviderResponseError,
 )
 
+logger = logging.getLogger(__name__)
 
 class OllamaClient:
     def __init__(
@@ -35,20 +37,23 @@ class OllamaClient:
             response.raise_for_status()
 
         except requests.exceptions.Timeout as error:
+            logger.warning("Ollama request timed out.")
             raise ProviderTimeoutError(
                 "Ollama request timed out."
             ) from error
 
         except requests.exceptions.ConnectionError as error:
+            logger.warning("Could not connect to Ollama.")
             raise ProviderConnectionError(
                 "Could not connect to Ollama."
             ) from error
 
         except requests.exceptions.RequestException as error:
+            logger.warning("Ollama request failed.")
             raise ProviderResponseError(
                 "Ollama request failed."
             ) from error
-
+        
         try:
             data = response.json()
             content = data["message"]["content"]
@@ -62,6 +67,7 @@ class OllamaClient:
             return content
 
         except (ValueError, KeyError, TypeError) as error:
+            logger.warning("Ollama returned an invalid response.")
             raise ProviderResponseError(
                 "Ollama returned an invalid response."
             ) from error
