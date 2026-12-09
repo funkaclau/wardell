@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-
+import os
 
 @dataclass
 class WardellConfig:
@@ -11,3 +11,35 @@ class WardellConfig:
         "You are Wardell, a helpful AI assistant. "
         "Answer clearly and accurately."
     )
+
+    def __post_init__(self):
+        if not self.model.strip():
+            raise ValueError("Model name cannot be empty.")
+
+        if not self.ollama_url.startswith(("http://", "https://")):
+            raise ValueError("Ollama URL must start with http:// or https://.")
+
+        if not self.database_path.strip():
+            raise ValueError("Database path cannot be empty.")
+
+        if not self.default_system_prompt.strip():
+            raise ValueError("System prompt cannot be empty.")
+        
+    @classmethod
+    def from_environment(cls):
+        return cls(
+            model=os.getenv("WARDELL_MODEL", "qwen3:4b"),
+            ollama_url=os.getenv(
+                "WARDELL_OLLAMA_URL",
+                "http://localhost:11434"
+            ),
+            database_path=os.getenv(
+                "WARDELL_DATABASE_PATH",
+                "wardell.db"
+            ),
+            default_system_prompt=os.getenv(
+                "WARDELL_SYSTEM_PROMPT",
+                "You are Wardell, a helpful AI assistant. "
+                "Answer clearly and accurately."
+            )
+        )

@@ -1,0 +1,77 @@
+import pytest
+
+from wardell.config import WardellConfig
+
+
+def test_config_has_default_values():
+    config = WardellConfig()
+
+    assert config.model == "qwen3:4b"
+    assert config.ollama_url == "http://localhost:11434"
+    assert config.database_path == "wardell.db"
+
+
+def test_config_accepts_custom_values():
+    config = WardellConfig(
+        model="llama3",
+        ollama_url="http://localhost:1234",
+        database_path="research.db"
+    )
+
+    assert config.model == "llama3"
+    assert config.ollama_url == "http://localhost:1234"
+    assert config.database_path == "research.db"
+
+
+def test_config_rejects_empty_model():
+    with pytest.raises(ValueError):
+        WardellConfig(model="")
+
+
+def test_config_rejects_invalid_url():
+    with pytest.raises(ValueError):
+        WardellConfig(ollama_url="localhost:11434")
+
+
+def test_config_rejects_empty_database_path():
+    with pytest.raises(ValueError):
+        WardellConfig(database_path="")
+
+
+def test_config_rejects_empty_system_prompt():
+    with pytest.raises(ValueError):
+        WardellConfig(default_system_prompt="")
+
+def test_config_loads_environment_variables(monkeypatch):
+    monkeypatch.setenv("WARDELL_MODEL", "llama3")
+    monkeypatch.setenv(
+        "WARDELL_OLLAMA_URL",
+        "http://localhost:1234"
+    )
+    monkeypatch.setenv(
+        "WARDELL_DATABASE_PATH",
+        "research.db"
+    )
+    monkeypatch.setenv(
+        "WARDELL_SYSTEM_PROMPT",
+        "You are a research assistant."
+    )
+
+    config = WardellConfig.from_environment()
+
+    assert config.model == "llama3"
+    assert config.ollama_url == "http://localhost:1234"
+    assert config.database_path == "research.db"
+    assert config.default_system_prompt == "You are a research assistant."
+
+
+def test_config_uses_defaults_when_environment_is_missing(monkeypatch):
+    monkeypatch.delenv("WARDELL_MODEL", raising=False)
+    monkeypatch.delenv("WARDELL_OLLAMA_URL", raising=False)
+    monkeypatch.delenv("WARDELL_DATABASE_PATH", raising=False)
+    monkeypatch.delenv("WARDELL_SYSTEM_PROMPT", raising=False)
+
+    config = WardellConfig.from_environment()
+
+    assert config.model == "qwen3:4b"
+    assert config.database_path == "wardell.db"

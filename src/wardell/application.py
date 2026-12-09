@@ -11,7 +11,7 @@ class Wardell:
         model_client=None,
         database=None
     ):
-        self.config = config or WardellConfig()
+        self.config = config if config is not None else WardellConfig.from_environment()
 
         self.model_client = model_client or OllamaClient(
             model=self.config.model,
