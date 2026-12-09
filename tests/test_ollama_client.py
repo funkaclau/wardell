@@ -419,3 +419,32 @@ def test_chat_does_not_retry_client_error(monkeypatch):
         client.chat([])
 
     assert len(attempts) == 1
+
+def test_chat_raises_error_after_exhausting_retries(monkeypatch):
+    attempts = []
+    delays = []
+
+    def fake_post(*args, **kwargs):
+        attempts.append(1)
+        raise requests.exceptions.Timeout()
+
+    monkeypatch.setattr(
+        "wardell.ollama_client.requests.post",
+        fake_post
+    )
+
+    monkeypatch.setattr(
+        "wardell.ollama_client.time.sleep",
+        lambda delay: delays.append(delay)
+    )
+
+    client = OllamaClient(
+        max_retries=2,
+        retry_delay=1.0
+    )
+
+    with pytest.raises(ProviderTimeoutError):
+        client.chat([])
+
+    assert len(attempts) == 3
+    assert delays == [1.0, 2.0]
