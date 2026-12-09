@@ -1,16 +1,21 @@
 
 from wardell.database import Database
-
+from wardell.defaults import build_system_prompt
 
 class Conversation:
     def __init__(
         self,
-        system_prompt="You are a helpful AI assistant. Answer clearly and accurately.",
+        system_prompt=None,
         conversation_id=None,
         database=None
     ):
-        self.database = database or Database()
-
+        self.database = (
+            database
+            if database is not None
+            else Database()
+        )
+        if system_prompt is None:
+            system_prompt = build_system_prompt()
         if conversation_id is None:
             self.conversation_id = self.database.create_conversation(
                 system_prompt

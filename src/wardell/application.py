@@ -27,13 +27,16 @@ class Wardell:
             else create_model_provider(self.config)
         )
 
-        self.database = database or Database(
-            db_path=self.config.database_path
+        self.database = (
+            database
+            if database is not None
+            else Database(db_path=self.config.database_path)
         )
+
 
     def new_conversation(self):
         return Conversation(
-            system_prompt=self.config.default_system_prompt,
+            system_prompt=self.config.system_prompt,
             database=self.database
         )
 

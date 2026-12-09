@@ -50,3 +50,14 @@ def test_messages_preserve_conversation_order(database):
         "assistant",
         "user"
     ]
+
+def test_conversation_uses_default_wardell_system_prompt(database):
+    conversation = Conversation(database=database)
+
+    assert conversation.get_messages()[0] == {
+        "role": "system",
+        "content": (
+            "You are Wardell.\n\n"
+            "You are a helpful AI assistant. Answer clearly and accurately."
+        )
+    }

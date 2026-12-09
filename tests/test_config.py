@@ -1,5 +1,6 @@
 import pytest
 
+from wardell import config
 from wardell.config import WardellConfig
 
 
@@ -38,9 +39,9 @@ def test_config_rejects_empty_database_path():
         WardellConfig(database_path="")
 
 
-def test_config_rejects_empty_system_prompt():
+def test_config_rejects_empty_system_instructions():
     with pytest.raises(ValueError):
-        WardellConfig(default_system_prompt="")
+        WardellConfig(system_instructions="")
 
 def test_config_loads_environment_variables(monkeypatch):
     monkeypatch.setenv("WARDELL_MODEL", "llama3")
@@ -53,7 +54,7 @@ def test_config_loads_environment_variables(monkeypatch):
         "research.db"
     )
     monkeypatch.setenv(
-        "WARDELL_SYSTEM_PROMPT",
+        "WARDELL_SYSTEM_INSTRUCTIONS",
         "You are a research assistant."
     )
     monkeypatch.setenv("WARDELL_TIMEOUT", "60")
@@ -63,7 +64,10 @@ def test_config_loads_environment_variables(monkeypatch):
     assert config.model == "llama3"
     assert config.ollama_url == "http://localhost:1234"
     assert config.database_path == "research.db"
-    assert config.default_system_prompt == "You are a research assistant."
+    assert config.system_instructions == "You are a research assistant."
+    assert config.system_prompt == (
+        "You are Wardell.\n\nYou are a research assistant."
+    )
     assert config.request_timeout == 60.0
 
 
@@ -156,3 +160,30 @@ def test_config_reads_max_input_tokens_from_environment(monkeypatch):
     config = WardellConfig.from_environment()
 
     assert config.max_input_tokens == 2048
+
+def test_config_builds_default_system_prompt():
+    config = WardellConfig()
+
+    assert config.system_prompt == (
+        "You are Wardell.\n\n"
+        "You are a helpful AI assistant. Answer clearly and accurately."
+    )
+
+def test_config_rejects_invalid_environment_timeout(monkeypatch):
+    monkeypatch.setenv("WARDELL_TIMEOUT", "banana")
+
+    with pytest.raises(
+        ValueError,
+        match="WARDELL_TIMEOUT must be a valid number."
+    ):
+        WardellConfig.from_environment()
+
+
+def test_config_rejects_invalid_environment_token_limit(monkeypatch):
+    monkeypatch.setenv("WARDELL_MAX_INPUT_TOKENS", "banana")
+
+    with pytest.raises(
+        ValueError,
+        match="WARDELL_MAX_INPUT_TOKENS must be a valid integer."
+    ):
+        WardellConfig.from_environment()
