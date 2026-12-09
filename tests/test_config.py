@@ -56,6 +56,7 @@ def test_config_loads_environment_variables(monkeypatch):
         "WARDELL_SYSTEM_PROMPT",
         "You are a research assistant."
     )
+    monkeypatch.setenv("WARDELL_TIMEOUT", "60")
 
     config = WardellConfig.from_environment()
 
@@ -63,6 +64,7 @@ def test_config_loads_environment_variables(monkeypatch):
     assert config.ollama_url == "http://localhost:1234"
     assert config.database_path == "research.db"
     assert config.default_system_prompt == "You are a research assistant."
+    assert config.request_timeout == 60.0
 
 
 def test_config_uses_defaults_when_environment_is_missing(monkeypatch):
@@ -88,3 +90,36 @@ def test_provider_can_be_loaded_from_environment(monkeypatch):
     config = WardellConfig.from_environment()
 
     assert config.provider == "ollama"
+
+def test_config_has_default_request_timeout():
+    config = WardellConfig()
+
+    assert config.request_timeout == 120.0
+
+
+def test_config_accepts_custom_request_timeout():
+    config = WardellConfig(request_timeout=45.0)
+
+    assert config.request_timeout == 45.0
+
+
+@pytest.mark.parametrize("timeout", [0, -1, float("inf"), float("nan")])
+def test_config_rejects_invalid_request_timeout(timeout):
+    with pytest.raises(ValueError):
+        WardellConfig(request_timeout=timeout)
+
+
+def test_config_loads_request_timeout_from_environment(monkeypatch):
+    monkeypatch.setenv("WARDELL_TIMEOUT", "45")
+
+    config = WardellConfig.from_environment()
+
+    assert config.request_timeout == 45.0
+
+
+def test_config_uses_default_request_timeout_when_environment_is_missing(monkeypatch):
+    monkeypatch.delenv("WARDELL_TIMEOUT", raising=False)
+
+    config = WardellConfig.from_environment()
+
+    assert config.request_timeout == 120.0

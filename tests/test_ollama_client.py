@@ -1,0 +1,154 @@
+import pytest
+import requests
+
+from wardell.ollama_client import OllamaClient
+from wardell.provider_errors import (
+    ProviderConnectionError,
+    ProviderTimeoutError,
+    ProviderResponseError,
+)
+
+
+def test_chat_returns_model_response(monkeypatch):
+    class FakeResponse:
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return {
+                "message": {
+                    "content": "Hello from Ollama!"
+                }
+            }
+
+    def fake_post(*args, **kwargs):
+        return FakeResponse()
+
+    monkeypatch.setattr(
+        "wardell.ollama_client.requests.post",
+        fake_post
+    )
+
+    client = OllamaClient()
+
+    answer = client.chat([
+        {"role": "user", "content": "Hello"}
+    ])
+
+    assert answer == "Hello from Ollama!"
+
+
+def test_chat_handles_timeout(monkeypatch):
+    def fake_post(*args, **kwargs):
+        raise requests.exceptions.Timeout()
+
+    monkeypatch.setattr(
+        "wardell.ollama_client.requests.post",
+        fake_post
+    )
+
+    client = OllamaClient()
+
+    with pytest.raises(ProviderTimeoutError):
+        client.chat([])
+
+
+def test_chat_handles_connection_error(monkeypatch):
+    def fake_post(*args, **kwargs):
+        raise requests.exceptions.ConnectionError()
+
+    monkeypatch.setattr(
+        "wardell.ollama_client.requests.post",
+        fake_post
+    )
+
+    client = OllamaClient()
+
+    with pytest.raises(ProviderConnectionError):
+        client.chat([])
+
+
+def test_chat_handles_http_error(monkeypatch):
+    class FakeResponse:
+        def raise_for_status(self):
+            raise requests.exceptions.HTTPError("Server error")
+
+    def fake_post(*args, **kwargs):
+        return FakeResponse()
+
+    monkeypatch.setattr(
+        "wardell.ollama_client.requests.post",
+        fake_post
+    )
+
+    client = OllamaClient()
+
+    with pytest.raises(ProviderResponseError):
+        client.chat([])
+
+
+def test_chat_handles_invalid_response(monkeypatch):
+    class FakeResponse:
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return {"unexpected": "structure"}
+
+    def fake_post(*args, **kwargs):
+        return FakeResponse()
+
+    monkeypatch.setattr(
+        "wardell.ollama_client.requests.post",
+        fake_post
+    )
+
+    client = OllamaClient()
+
+    with pytest.raises(ProviderResponseError):
+        client.chat([])
+
+def test_chat_rejects_empty_response(monkeypatch):
+    class FakeResponse:
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return {
+                "message": {
+                    "content": ""
+                }
+            }
+
+    monkeypatch.setattr(
+        "wardell.ollama_client.requests.post",
+        lambda *args, **kwargs: FakeResponse()
+    )
+
+    client = OllamaClient()
+
+    with pytest.raises(ProviderResponseError):
+        client.chat([])
+
+
+def test_chat_rejects_whitespace_response(monkeypatch):
+    class FakeResponse:
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return {
+                "message": {
+                    "content": "   "
+                }
+            }
+
+    monkeypatch.setattr(
+        "wardell.ollama_client.requests.post",
+        lambda *args, **kwargs: FakeResponse()
+    )
+
+    client = OllamaClient()
+
+    with pytest.raises(ProviderResponseError):
+        client.chat([])

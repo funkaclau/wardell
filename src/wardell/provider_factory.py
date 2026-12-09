@@ -7,7 +7,8 @@ def create_model_provider(config: WardellConfig) -> ModelProvider:
     if config.provider == "ollama":
         return OllamaClient(
             model=config.model,
-            base_url=config.ollama_url
+            base_url=config.ollama_url,
+            timeout=config.request_timeout
         )
 
     raise ValueError(

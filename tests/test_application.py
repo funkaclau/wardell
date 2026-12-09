@@ -3,6 +3,7 @@ from wardell.application import Wardell
 from wardell.providers import ModelProvider
 from wardell.ollama_client import OllamaClient
 from wardell.config import WardellConfig
+from wardell.provider_errors import ProviderConnectionError
 
 class FakeModel:
     def chat(self, messages):
@@ -88,3 +89,27 @@ def test_wardell_uses_configured_default_provider(database):
 
     assert isinstance(wardell.model_client, OllamaClient)
     assert wardell.model_client.model == "qwen3:4b"
+
+def test_wardell_preserves_user_message_when_provider_fails(database):
+    class FailingModel:
+        def chat(self, messages):
+            raise ProviderConnectionError("Provider unavailable.")
+
+    wardell = Wardell(
+        model_client=FailingModel(),
+        database=database
+    )
+
+    conversation = wardell.new_conversation()
+
+    try:
+        wardell.ask(conversation, "Hello!")
+    except ProviderConnectionError:
+        pass
+    else:
+        assert False, "Expected ProviderConnectionError"
+
+    messages = conversation.get_messages()
+
+    assert messages[-1]["role"] == "user"
+    assert messages[-1]["content"] == "Hello!"

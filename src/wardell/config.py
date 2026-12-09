@@ -1,5 +1,6 @@
 from dataclasses import dataclass
 import os
+import math
 
 @dataclass
 class WardellConfig:
@@ -7,6 +8,7 @@ class WardellConfig:
     ollama_url: str = "http://localhost:11434"
     database_path: str = "wardell.db"
     provider: str = "ollama"
+    request_timeout: float = 120.0
 
     default_system_prompt: str = (
         "You are Wardell, a helpful AI assistant. "
@@ -27,6 +29,12 @@ class WardellConfig:
             raise ValueError("System prompt cannot be empty.")
         if not self.provider.strip():
             raise ValueError("Provider name cannot be empty.")
+        if (
+            not isinstance(self.request_timeout, (int, float))
+            or not math.isfinite(self.request_timeout)
+            or self.request_timeout <= 0
+        ):
+            raise ValueError("Request timeout must be a positive finite number.")
         
     @classmethod
     def from_environment(cls):
@@ -46,4 +54,5 @@ class WardellConfig:
                 "Answer clearly and accurately."
             ),
             provider=os.getenv("WARDELL_PROVIDER", "ollama"),
+            request_timeout=float(os.getenv("WARDELL_TIMEOUT", "120")),
         )
