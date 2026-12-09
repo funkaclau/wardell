@@ -6,6 +6,7 @@ class WardellConfig:
     model: str = "qwen3:4b"
     ollama_url: str = "http://localhost:11434"
     database_path: str = "wardell.db"
+    provider: str = "ollama"
 
     default_system_prompt: str = (
         "You are Wardell, a helpful AI assistant. "
@@ -24,6 +25,8 @@ class WardellConfig:
 
         if not self.default_system_prompt.strip():
             raise ValueError("System prompt cannot be empty.")
+        if not self.provider.strip():
+            raise ValueError("Provider name cannot be empty.")
         
     @classmethod
     def from_environment(cls):
@@ -41,5 +44,6 @@ class WardellConfig:
                 "WARDELL_SYSTEM_PROMPT",
                 "You are Wardell, a helpful AI assistant. "
                 "Answer clearly and accurately."
-            )
+            ),
+            provider=os.getenv("WARDELL_PROVIDER", "ollama"),
         )

@@ -1,21 +1,22 @@
-
-from wardell.ollama_client import OllamaClient
+from wardell.providers import ModelProvider
 from wardell.conversation import Conversation
 from wardell.database import Database
 from wardell.config import WardellConfig
+from wardell.provider_factory import create_model_provider
 
 class Wardell:
     def __init__(
         self,
         config=None,
-        model_client=None,
+        model_client: ModelProvider | None = None,
         database=None
     ):
         self.config = config if config is not None else WardellConfig.from_environment()
 
-        self.model_client = model_client or OllamaClient(
-            model=self.config.model,
-            base_url=self.config.ollama_url
+        self.model_client: ModelProvider = (
+            model_client
+            if model_client is not None
+            else create_model_provider(self.config)
         )
 
         self.database = database or Database(

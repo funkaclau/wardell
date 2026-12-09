@@ -75,3 +75,16 @@ def test_config_uses_defaults_when_environment_is_missing(monkeypatch):
 
     assert config.model == "qwen3:4b"
     assert config.database_path == "wardell.db"
+    
+def test_provider_defaults_to_ollama():
+    config = WardellConfig()
+
+    assert config.provider == "ollama"
+
+
+def test_provider_can_be_loaded_from_environment(monkeypatch):
+    monkeypatch.setenv("WARDELL_PROVIDER", "ollama")
+
+    config = WardellConfig.from_environment()
+
+    assert config.provider == "ollama"
