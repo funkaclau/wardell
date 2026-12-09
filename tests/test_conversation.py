@@ -2,8 +2,8 @@
 from wardell.conversation import Conversation
 
 
-def test_conversation_starts_with_system_prompt():
-    conversation = Conversation()
+def test_conversation_starts_with_system_prompt(database):
+    conversation = Conversation(database=database)
 
     messages = conversation.get_messages()
 
@@ -11,8 +11,8 @@ def test_conversation_starts_with_system_prompt():
     assert messages[0]["role"] == "system"
 
 
-def test_add_user_message():
-    conversation = Conversation()
+def test_add_user_message(database):
+    conversation = Conversation(database=database)
 
     conversation.add_user_message("Hello Wardell")
 
@@ -23,8 +23,8 @@ def test_add_user_message():
     assert messages[1]["content"] == "Hello Wardell"
 
 
-def test_add_assistant_message():
-    conversation = Conversation()
+def test_add_assistant_message(database):
+    conversation = Conversation(database=database)
 
     conversation.add_assistant_message("Hello!")
 
@@ -35,8 +35,8 @@ def test_add_assistant_message():
     assert messages[1]["content"] == "Hello!"
 
 
-def test_messages_preserve_conversation_order():
-    conversation = Conversation()
+def test_messages_preserve_conversation_order(database):
+    conversation = Conversation(database=database)
 
     conversation.add_user_message("Hello")
     conversation.add_assistant_message("Hi!")

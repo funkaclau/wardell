@@ -1,10 +1,7 @@
-
-from wardell.ollama_client import OllamaClient
-from wardell.conversation import Conversation
-from wardell.database import Database
+from wardell.application import Wardell
 
 
-def run_conversation(client, conversation):
+def run_conversation(assistant, conversation):
     print(f"\nWardell — Conversation #{conversation.conversation_id}")
     print("Type 'exit' or 'quit' to return to the menu.\n")
 
@@ -18,13 +15,8 @@ def run_conversation(client, conversation):
         if not user_input:
             continue
 
-        conversation.add_user_message(user_input)
-
         try:
-            answer = client.chat(conversation.get_messages())
-
-            conversation.add_assistant_message(answer)
-
+            answer = assistant.ask(conversation, user_input)
             print(f"\nWardell: {answer}\n")
 
         except Exception as error:
@@ -32,8 +24,7 @@ def run_conversation(client, conversation):
 
 
 def main():
-    client = OllamaClient()
-    database = Database()
+    assistant = Wardell()
 
     while True:
         print("\n========== WARDELL ==========")
@@ -45,11 +36,11 @@ def main():
         choice = input("\nSelect an option: ").strip()
 
         if choice == "1":
-            conversation = Conversation(database=database)
-            run_conversation(client, conversation)
+            conversation = assistant.new_conversation()
+            run_conversation(assistant, conversation)
 
         elif choice == "2":
-            conversations = database.list_conversations()
+            conversations = assistant.list_conversations()
 
             if not conversations:
                 print("\nNo saved conversations found.\n")
@@ -77,19 +68,18 @@ def main():
 
             try:
                 conversation_id = int(conversation_id)
-                conversation = Conversation(
-                    conversation_id=conversation_id,
-                    database=database
-                )
-
-                if not database.conversation_exists(conversation_id):
-                    print("\nConversation not found.\n")
-                    continue
-
-                run_conversation(client, conversation)
-
             except ValueError:
                 print("\nInvalid conversation ID.\n")
+                continue
+
+            try:
+                conversation = assistant.get_conversation(
+                    conversation_id
+                )
+                run_conversation(assistant, conversation)
+
+            except ValueError as error:
+                print(f"\n{error}\n")
 
         elif choice == "3":
             print("\nWardell shutting down. Goodbye!")
@@ -100,4 +90,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    main()  

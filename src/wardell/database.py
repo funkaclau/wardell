@@ -7,15 +7,20 @@ class Database:
         self.db_path = db_path
         self.initialize()
 
-    def initialize(self):
+    def _connect(self):
         connection = sqlite3.connect(self.db_path)
+        connection.execute("PRAGMA foreign_keys = ON")
+        return connection
+    
+
+    def initialize(self):
+        connection = self._connect()
 
         try:
-            connection.execute("PRAGMA foreign_keys = ON")
-
             connection.executescript("""
                 CREATE TABLE IF NOT EXISTS conversations (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    system_prompt TEXT NOT NULL DEFAULT 'You are a helpful AI assistant. Answer clearly and accurately.',
                     created_at TEXT DEFAULT CURRENT_TIMESTAMP
                 );
 
@@ -32,18 +37,38 @@ class Database:
                 );
             """)
 
+            # Check whether the system_prompt column already exists.
+            columns = [
+                row[1]
+                for row in connection.execute(
+                    "PRAGMA table_info(conversations)"
+                ).fetchall()
+            ]
+
+            # Migrate older databases if necessary.
+            if "system_prompt" not in columns:
+                connection.execute("""
+                    ALTER TABLE conversations
+                    ADD COLUMN system_prompt TEXT NOT NULL
+                    DEFAULT 'You are a helpful AI assistant. Answer clearly and accurately.'
+                """)
+
             connection.commit()
 
         finally:
             connection.close()
 
 
-    def create_conversation(self):
-        connection = sqlite3.connect(self.db_path)
+    def create_conversation(self, system_prompt):
+        connection = self._connect()
 
         try:
             cursor = connection.execute(
-                "INSERT INTO conversations DEFAULT VALUES"
+                """
+                INSERT INTO conversations (system_prompt)
+                VALUES (?)
+                """,
+                (system_prompt,)
             )
 
             connection.commit()
@@ -53,9 +78,33 @@ class Database:
         finally:
             connection.close()
 
+    def get_system_prompt(self, conversation_id):
+        connection = self._connect()
 
+        try:
+            cursor = connection.execute(
+                """
+                SELECT system_prompt
+                FROM conversations
+                WHERE id = ?
+                """,
+                (conversation_id,)
+            )
+
+            result = cursor.fetchone()
+
+            if result is None:
+                raise ValueError(
+                    f"Conversation {conversation_id} does not exist."
+                )
+
+            return result[0]
+
+        finally:
+            connection.close()
+            
     def save_message(self, conversation_id, role, content):
-        connection = sqlite3.connect(self.db_path)
+        connection = self._connect()
 
         try:
             connection.execute(
@@ -73,7 +122,7 @@ class Database:
 
 
     def load_messages(self, conversation_id):
-        connection = sqlite3.connect(self.db_path)
+        connection = self._connect()
 
         try:
             cursor = connection.execute(
@@ -99,7 +148,7 @@ class Database:
 
 
     def list_conversations(self):
-        connection = sqlite3.connect(self.db_path)
+        connection = self._connect()
 
         try:
             cursor = connection.execute(
@@ -133,7 +182,7 @@ class Database:
             connection.close()
 
     def conversation_exists(self, conversation_id):
-        connection = sqlite3.connect(self.db_path)
+        connection = self._connect()
 
         try:
             cursor = connection.execute(

@@ -12,28 +12,28 @@ class Conversation:
         self.database = database or Database()
 
         if conversation_id is None:
-            self.conversation_id = self.database.create_conversation()
-
-            self.messages = [
-                {
-                    "role": "system",
-                    "content": system_prompt
-                }
-            ]
+            self.conversation_id = self.database.create_conversation(
+                system_prompt
+            )
 
         else:
             self.conversation_id = conversation_id
-            self.messages = [
-                {
-                    "role": "system",
-                    "content": system_prompt
-                }
-            ]
 
-            self.messages.extend(
-                self.database.load_messages(conversation_id)
+            system_prompt = self.database.get_system_prompt(
+                conversation_id
             )
 
+        self.messages = [
+            {
+                "role": "system",
+                "content": system_prompt
+            }
+        ]
+
+        self.messages.extend(
+            self.database.load_messages(self.conversation_id)
+        )
+        
     def add_user_message(self, content):
         message = {
             "role": "user",
