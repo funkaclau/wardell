@@ -3,16 +3,24 @@ from wardell.conversation import Conversation
 from wardell.database import Database
 from wardell.config import WardellConfig
 from wardell.provider_factory import create_model_provider
+from wardell.context import ContextStrategy, RecentMessageContext
 
 class Wardell:
     def __init__(
         self,
         config=None,
         model_client: ModelProvider | None = None,
-        database=None
+        database=None,
+        context_strategy: ContextStrategy | None = None
     ):
         self.config = config if config is not None else WardellConfig.from_environment()
-
+        self.context_strategy = (
+            context_strategy
+            if context_strategy is not None
+            else RecentMessageContext(
+                max_input_tokens=self.config.max_input_tokens
+            )
+        )
         self.model_client: ModelProvider = (
             model_client
             if model_client is not None
@@ -46,9 +54,11 @@ class Wardell:
 
         conversation.add_user_message(message)
 
-        answer = self.model_client.chat(
+        context_messages = self.context_strategy.build(
             conversation.get_messages()
         )
+
+        answer = self.model_client.chat(context_messages)
 
         conversation.add_assistant_message(answer)
 

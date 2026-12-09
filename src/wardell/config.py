@@ -9,6 +9,7 @@ class WardellConfig:
     database_path: str = "wardell.db"
     provider: str = "ollama"
     request_timeout: float = 120.0
+    max_input_tokens: int = 4096
 
     default_system_prompt: str = (
         "You are Wardell, a helpful AI assistant. "
@@ -35,6 +36,12 @@ class WardellConfig:
             or self.request_timeout <= 0
         ):
             raise ValueError("Request timeout must be a positive finite number.")
+        if (
+            not isinstance(self.max_input_tokens, int)
+            or isinstance(self.max_input_tokens, bool)
+            or self.max_input_tokens <= 0
+        ):
+            raise ValueError("Maximum input tokens must be a positive integer.")
         
     @classmethod
     def from_environment(cls):
@@ -55,4 +62,7 @@ class WardellConfig:
             ),
             provider=os.getenv("WARDELL_PROVIDER", "ollama"),
             request_timeout=float(os.getenv("WARDELL_TIMEOUT", "120")),
+            max_input_tokens=int(
+                os.getenv("WARDELL_MAX_INPUT_TOKENS", "4096")
+            ),
         )

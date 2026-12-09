@@ -113,3 +113,85 @@ def test_wardell_preserves_user_message_when_provider_fails(database):
 
     assert messages[-1]["role"] == "user"
     assert messages[-1]["content"] == "Hello!"
+
+def test_wardell_creates_default_context_strategy(database):
+    from wardell.context import RecentMessageContext
+
+    wardell = Wardell(
+        model_client=FakeModel(),
+        database=database
+    )
+
+    assert isinstance(wardell.context_strategy, RecentMessageContext)
+
+
+def test_wardell_accepts_custom_context_strategy(database):
+    class FakeContextStrategy:
+        def build(self, messages):
+            return messages[:1] + messages[-1:]
+
+    strategy = FakeContextStrategy()
+
+    wardell = Wardell(
+        model_client=FakeModel(),
+        database=database,
+        context_strategy=strategy
+    )
+
+    assert wardell.context_strategy is strategy
+
+
+def test_wardell_sends_selected_context_to_provider(database):
+    class InspectingModel:
+        def __init__(self):
+            self.received_messages = None
+
+        def chat(self, messages):
+            self.received_messages = messages
+            return "Response"
+
+    class FakeContextStrategy:
+        def build(self, messages):
+            return [messages[0], messages[-1]]
+
+    model = InspectingModel()
+
+    wardell = Wardell(
+        model_client=model,
+        database=database,
+        context_strategy=FakeContextStrategy()
+    )
+
+    conversation = wardell.new_conversation()
+    wardell.ask(conversation, "Hello!")
+
+    assert len(model.received_messages) == 2
+    assert model.received_messages[0]["role"] == "system"
+    assert model.received_messages[1]["role"] == "user"
+    assert model.received_messages[1]["content"] == "Hello!"
+
+
+def test_context_budget_error_preserves_user_message(database):
+    from wardell.context import ContextBudgetExceededError
+
+    config = WardellConfig(max_input_tokens=5)
+
+    wardell = Wardell(
+        config=config,
+        model_client=FakeModel(),
+        database=database
+    )
+
+    conversation = wardell.new_conversation()
+
+    try:
+        wardell.ask(conversation, "This message is too long.")
+    except ContextBudgetExceededError:
+        pass
+    else:
+        assert False, "Expected ContextBudgetExceededError"
+
+    messages = conversation.get_messages()
+
+    assert messages[-1]["role"] == "user"
+    assert messages[-1]["content"] == "This message is too long."

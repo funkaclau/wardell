@@ -123,3 +123,36 @@ def test_config_uses_default_request_timeout_when_environment_is_missing(monkeyp
     config = WardellConfig.from_environment()
 
     assert config.request_timeout == 120.0
+
+def test_config_default_max_input_tokens():
+    config = WardellConfig()
+
+    assert config.max_input_tokens == 4096
+
+
+def test_config_custom_max_input_tokens():
+    config = WardellConfig(max_input_tokens=2048)
+
+    assert config.max_input_tokens == 2048
+
+
+def test_config_rejects_invalid_max_input_tokens():
+    with pytest.raises(ValueError):
+        WardellConfig(max_input_tokens=0)
+
+    with pytest.raises(ValueError):
+        WardellConfig(max_input_tokens=-100)
+
+    with pytest.raises(ValueError):
+        WardellConfig(max_input_tokens=1.5)
+
+    with pytest.raises(ValueError):
+        WardellConfig(max_input_tokens=True)
+
+
+def test_config_reads_max_input_tokens_from_environment(monkeypatch):
+    monkeypatch.setenv("WARDELL_MAX_INPUT_TOKENS", "2048")
+
+    config = WardellConfig.from_environment()
+
+    assert config.max_input_tokens == 2048
