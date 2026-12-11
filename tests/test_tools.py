@@ -1,8 +1,8 @@
 
-from wardell.tools.interfaces import Tool, ToolResult
+from wardell.tools.interfaces import Tool, ToolResult, ToolExecutionError
 import pytest
 from wardell.tools.registry import ToolRegistry
-
+from wardell.tools.executor import ToolExecutor
 
 def test_registry_registers_and_retrieves_tool():
     registry = ToolRegistry()
@@ -88,3 +88,103 @@ def test_registry_returns_empty_list_when_no_tools_registered():
     registry = ToolRegistry()
 
     assert registry.list_tools() == []
+
+
+def test_executor_executes_registered_tool():
+    registry = ToolRegistry()
+    tool = FakeTool()
+    registry.register(tool)
+
+    executor = ToolExecutor(registry)
+
+    result = executor.execute("fake_tool", {})
+
+    assert result.success is True
+    assert result.data == {"message": "Tool executed."}
+
+
+def test_executor_rejects_invalid_arguments():
+    registry = ToolRegistry()
+    tool = FakeTool()
+    tool.input_schema = {
+        "type": "object",
+        "properties": {
+            "amount": {"type": "number"}
+        },
+        "required": ["amount"]
+    }
+    registry.register(tool)
+
+    executor = ToolExecutor(registry)
+
+    result = executor.execute("fake_tool", {})
+
+    assert result.success is False
+    assert result.error is not None
+
+
+def test_executor_rejects_unknown_tool():
+    registry = ToolRegistry()
+    executor = ToolExecutor(registry)
+
+    result = executor.execute("unknown_tool", {})
+
+    assert result.success is False
+    assert "not registered" in result.error
+
+
+
+def test_executor_handles_expected_tool_execution_errors():
+    class BrokenTool:
+        name = "broken_tool"
+        description = "A tool that encounters an operational failure."
+        input_schema = {"type": "object"}
+
+        def execute(self, arguments):
+            raise ToolExecutionError("Service unavailable.")
+
+    registry = ToolRegistry()
+    registry.register(BrokenTool())
+
+    executor = ToolExecutor(registry)
+
+    result = executor.execute("broken_tool", {})
+
+    assert result.success is False
+    assert result.error == "Service unavailable."
+
+
+def test_executor_rejects_invalid_tool_result():
+    class InvalidResultTool:
+        name = "invalid_result_tool"
+        description = "A tool returning an invalid result."
+        input_schema = {"type": "object"}
+
+        def execute(self, arguments):
+            return "This is not a ToolResult."
+
+    registry = ToolRegistry()
+    registry.register(InvalidResultTool())
+
+    executor = ToolExecutor(registry)
+
+    with pytest.raises(TypeError, match="ToolResult"):
+        executor.execute("invalid_result_tool", {})
+
+
+def test_executor_does_not_hide_unexpected_errors():
+    class BuggyTool:
+        name = "buggy_tool"
+        description = "A tool containing a programming bug."
+        input_schema = {"type": "object"}
+
+        def execute(self, arguments):
+            raise RuntimeError("Unexpected programming error.")
+
+    registry = ToolRegistry()
+    registry.register(BuggyTool())
+
+    executor = ToolExecutor(registry)
+
+    with pytest.raises(RuntimeError, match="Unexpected programming error"):
+        executor.execute("buggy_tool", {})

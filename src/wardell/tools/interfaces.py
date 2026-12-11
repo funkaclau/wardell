@@ -3,6 +3,9 @@ from dataclasses import dataclass
 from typing import Protocol
 
 
+class ToolExecutionError(Exception):
+    """Raised when a tool encounters an expected execution failure."""
+
 @dataclass
 class ToolResult:
     success: bool
