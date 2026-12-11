@@ -7,6 +7,7 @@ from wardell.provider_errors import (
     ProviderTimeoutError,
     ProviderResponseError,
 )
+from wardell.providers import ModelResponse, ToolCall, ToolDefinition
 
 
 def test_chat_returns_model_response(monkeypatch):
@@ -35,7 +36,7 @@ def test_chat_returns_model_response(monkeypatch):
         {"role": "user", "content": "Hello"}
     ])
 
-    assert answer == "Hello from Ollama!"
+    assert answer == ModelResponse(content="Hello from Ollama!")
 
 
 
@@ -245,7 +246,7 @@ def test_chat_retries_after_timeout(monkeypatch):
 
     answer = client.chat([])
 
-    assert answer == "Hello from Wardell!"
+    assert answer == ModelResponse(content="Hello from Wardell!")
     assert len(attempts) == 2
     assert delays == [1.0]
 
@@ -340,7 +341,7 @@ def test_chat_retries_after_connection_error(monkeypatch):
 
     answer = client.chat([])
 
-    assert answer == "Connection restored!"
+    assert answer == ModelResponse(content="Connection restored!")
     assert len(attempts) == 2
     assert delays == [1.0]  
 
@@ -388,7 +389,7 @@ def test_chat_retries_after_server_error(monkeypatch):
 
     answer = client.chat([])
 
-    assert answer == "Server recovered!"
+    assert answer == ModelResponse(content="Server recovered!")
     assert len(attempts) == 2
     assert delays == [1.0]
 
@@ -448,3 +449,115 @@ def test_chat_raises_error_after_exhausting_retries(monkeypatch):
 
     assert len(attempts) == 3
     assert delays == [1.0, 2.0]
+
+def test_chat_sends_tool_definitions(monkeypatch):
+    received = {}
+
+    class FakeResponse:
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return {
+                "message": {
+                    "content": "Ready."
+                }
+            }
+
+    def fake_post(*args, **kwargs):
+        received.update(kwargs)
+        return FakeResponse()
+
+    monkeypatch.setattr(
+        "wardell.ollama_client.requests.post",
+        fake_post
+    )
+
+    tool = ToolDefinition(
+        name="calculator",
+        description="Performs arithmetic calculations.",
+        input_schema={
+            "type": "object",
+            "properties": {
+                "expression": {"type": "string"}
+            },
+            "required": ["expression"]
+        }
+    )
+
+    client = OllamaClient()
+    client.chat([], tools=[tool])
+
+    assert received["json"]["tools"] == [
+        {
+            "type": "function",
+            "function": {
+                "name": "calculator",
+                "description": "Performs arithmetic calculations.",
+                "parameters": tool.input_schema
+            }
+        }
+    ]
+
+def test_chat_parses_tool_calls(monkeypatch):
+    class FakeResponse:
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return {
+                "message": {
+                    "content": "",
+                    "tool_calls": [
+                        {
+                            "function": {
+                                "name": "calculator",
+                                "arguments": {
+                                    "expression": "25 * 17"
+                                }
+                            }
+                        }
+                    ]
+                }
+            }
+
+    monkeypatch.setattr(
+        "wardell.ollama_client.requests.post",
+        lambda *args, **kwargs: FakeResponse()
+    )
+
+    client = OllamaClient()
+    response = client.chat([])
+
+    assert response == ModelResponse(
+        content=None,
+        tool_calls=[
+            ToolCall(
+                name="calculator",
+                arguments={"expression": "25 * 17"}
+            )
+        ]
+    )
+
+def test_chat_parses_normal_text_response(monkeypatch):
+    class FakeResponse:
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return {
+                "message": {
+                    "content": "The answer is 425."
+                }
+            }
+
+    monkeypatch.setattr(
+        "wardell.ollama_client.requests.post",
+        lambda *args, **kwargs: FakeResponse()
+    )
+
+    client = OllamaClient()
+    response = client.chat([])
+
+    assert response.content == "The answer is 425."
+    assert response.tool_calls == []

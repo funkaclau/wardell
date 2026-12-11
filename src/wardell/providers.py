@@ -18,3 +18,9 @@ class ModelResponse:
 class ModelProvider(Protocol):
     def chat(self, messages: list[dict]) -> ModelResponse:
         ...
+
+@dataclass
+class ToolDefinition:
+    name: str
+    description: str
+    input_schema: dict[str, object]

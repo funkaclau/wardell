@@ -8,6 +8,7 @@ from wardell.provider_errors import (
     ProviderTimeoutError,
     ProviderResponseError,
 )
+from wardell.providers import ModelResponse, ToolCall, ToolDefinition
 
 logger = logging.getLogger(__name__)
 
@@ -40,11 +41,15 @@ class OllamaClient:
         ):
             raise ValueError("Retry delay must be a non-negative finite number.")
 
-    def chat(self, messages):
+    def chat(
+        self,
+        messages: list[dict],
+        tools: list[ToolDefinition] | None = None
+    ) -> ModelResponse:
         """Send a conversation to Ollama and return its response."""
 
         try:
-            response = self._request_with_retries(messages)
+            response = self._request_with_retries(messages, tools)
 
         except requests.exceptions.Timeout as error:
             logger.warning("Ollama request timed out.")
@@ -66,15 +71,44 @@ class OllamaClient:
         
         try:
             data = response.json()
-            content = data["message"]["content"]
+            message = data["message"]
+
+            content = message.get("content")
+            raw_tool_calls = message.get("tool_calls", [])
 
             if not isinstance(content, str):
                 raise ValueError("Response content is not a string.")
 
-            if not content.strip():
+            if not isinstance(raw_tool_calls, list):
+                raise ValueError("Tool calls must be a list.")
+
+            tool_calls = []
+
+            for raw_call in raw_tool_calls:
+                function = raw_call["function"]
+                name = function["name"]
+                arguments = function["arguments"]
+
+                if not isinstance(name, str) or not name.strip():
+                    raise ValueError("Invalid tool name.")
+
+                if not isinstance(arguments, dict):
+                    raise ValueError("Tool arguments must be an object.")
+
+                tool_calls.append(
+                    ToolCall(
+                        name=name,
+                        arguments=arguments
+                    )
+                )
+
+            if not content.strip() and not tool_calls:
                 raise ValueError("Response content is empty.")
 
-            return content
+            return ModelResponse(
+                content=content if content.strip() else None,
+                tool_calls=tool_calls
+            )
 
         except (ValueError, KeyError, TypeError) as error:
             logger.warning("Ollama returned an invalid response.")
@@ -82,7 +116,11 @@ class OllamaClient:
                 "Ollama returned an invalid response."
             ) from error
         
-    def _request_with_retries(self, messages):
+    def _request_with_retries(
+        self,
+        messages: list[dict],
+        tools: list[ToolDefinition] | None = None
+    ):
         for attempt in range(self.max_retries + 1):
             try:
                 response = requests.post(
@@ -90,7 +128,18 @@ class OllamaClient:
                     json={
                         "model": self.model,
                         "messages": messages,
-                        "stream": False
+                        "stream": False,
+                        "tools": [
+                            {
+                                "type": "function",
+                                "function": {
+                                    "name": tool.name,
+                                    "description": tool.description,
+                                    "parameters": tool.input_schema
+                                }
+                            }
+                            for tool in (tools or [])
+                        ]
                     },
                     timeout=self.timeout
                 )
